@@ -31,16 +31,11 @@ SCNNode *ReadMeshCache(NSURL *file) {
     return model;
 }
 
-void WriteMeshCache(NSURL *file, SCNNode *model) {
-    if (!file) return;
-    const NSUInteger budget = 128 * 1024 * 1024;
-    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:model requiringSecureCoding:YES error:nil];
-    if (!data || data.length > budget) return;
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSURL *folder = file.URLByDeletingLastPathComponent;
-    if (![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]) return;
-    if (![data writeToURL:file options:NSDataWritingAtomic error:nil]) return;
+static const NSUInteger CacheByteLimit = 128 * 1024 * 1024;
+static const NSUInteger CacheEntryLimit = 128;
 
+static void TrimMeshCache(NSURL *folder) {
+    NSFileManager *fm = NSFileManager.defaultManager;
     NSArray *keys = @[NSURLFileSizeKey, NSURLContentModificationDateKey];
     NSArray<NSURL *> *files = [fm contentsOfDirectoryAtURL:folder includingPropertiesForKeys:keys
         options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
@@ -52,14 +47,34 @@ void WriteMeshCache(NSURL *file, SCNNode *model) {
         total += [info[NSURLFileSizeKey] unsignedIntegerValue];
         [entries addObject:@{@"url":url, @"size":info[NSURLFileSizeKey], @"date":info[NSURLContentModificationDateKey]}];
     }
-    if (total <= budget && entries.count <= 128) return;
+    if (total <= CacheByteLimit && entries.count <= CacheEntryLimit) return;
     [entries sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"date" ascending:YES]]];
     NSUInteger count = entries.count;
     for (NSDictionary *entry in entries) {
-        if (total <= budget && count <= 128) break;
+        if (total <= CacheByteLimit && count <= CacheEntryLimit) break;
         if ([fm removeItemAtURL:entry[@"url"] error:nil]) {
             total -= [entry[@"size"] unsignedIntegerValue];
             count--;
         }
     }
+}
+
+void WriteMeshCache(NSURL *file, SCNNode *model) {
+    if (!file) return;
+    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:model requiringSecureCoding:YES error:nil];
+    if (!data || data.length > CacheByteLimit) return;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *folder = file.URLByDeletingLastPathComponent;
+    if (![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]) return;
+    if (![data writeToURL:file options:NSDataWritingAtomic error:nil]) return;
+
+    // The archive is complete and immediately readable. Directory enumeration
+    // and eviction can finish after Finder displays the model.
+    static dispatch_queue_t maintenance;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        maintenance = dispatch_queue_create("local.steppreview.cache-maintenance",
+            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    });
+    dispatch_async(maintenance, ^{ @autoreleasepool { TrimMeshCache(folder); } });
 }
