@@ -9,6 +9,7 @@ mkdir -p "$app/MacOS"
 flags=(-fobjc-arc -O2 -Wall -mmacosx-version-min=13.0 "-fmodules-cache-path=$PWD/build/modules")
 xcrun clang "${flags[@]}" src/Host.m -framework Cocoa -o "$app/MacOS/StepPreview"
 cp Packaging/Host.plist "$app/Info.plist"
+build_number=$(plutil -extract CFBundleVersion raw "$app/Info.plist")
 xcrun clang "${flags[@]}" scripts/step-types.m -framework Foundation -framework UniformTypeIdentifiers -o build/step-types
 build/step-types > build/step-types.txt
 
@@ -22,6 +23,7 @@ build_extension() {
         -Wl,-dead_strip -lc++ -framework Cocoa -framework SceneKit \
         "$@" -o "$extension/MacOS/$name"
     cp "$plist" "$extension/Info.plist"
+    plutil -insert CFBundleVersion -string "$build_number" "$extension/Info.plist"
     while IFS= read -r identifier; do
         if [[ "$identifier" != org.iso.step && "$identifier" != com.bambulab.step ]]; then
             /usr/libexec/PlistBuddy -c "Add :NSExtension:NSExtensionAttributes:QLSupportedContentTypes: string $identifier" "$extension/Info.plist"
