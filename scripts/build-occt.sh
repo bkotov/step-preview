@@ -7,11 +7,18 @@ archive="build/native/occt-$version.tar.gz"
 source="build/native/OCCT-7_9_3"
 build=build/native/static
 mkdir -p build/native
-if [[ ! -f "$archive" ]]; then
-    curl --fail --location --retry 2 "https://codeload.github.com/Open-Cascade-SAS/OCCT/tar.gz/refs/tags/V7_9_3" -o "$archive.part"
-    mv "$archive.part" "$archive"
+verify_archive() {
+    local checksum=5ecf094ec6b12d5413dfb851d8c3590c354058aee556e32e408bdfbf8c357d57
+    printf '%s  %s\n' "$checksum" "$1" | shasum -a 256 -c -
+}
+
+if [[ ! -f "$archive" ]] || ! verify_archive "$archive"; then
+    download=$(mktemp "$archive.part.XXXXXX")
+    trap 'rm -f "$download"' EXIT
+    curl --fail --location --retry 2 "https://codeload.github.com/Open-Cascade-SAS/OCCT/tar.gz/refs/tags/V7_9_3" -o "$download"
+    verify_archive "$download"
+    mv "$download" "$archive"
 fi
-echo "5ecf094ec6b12d5413dfb851d8c3590c354058aee556e32e408bdfbf8c357d57  $archive" | shasum -a 256 -c -
 if [[ ! -f "$source/CMakeLists.txt" ]]; then
     tar -xzf "$archive" -C build/native
 fi
