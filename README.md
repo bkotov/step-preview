@@ -2,6 +2,10 @@
 
 Select a solid or surface model with a `.step` or `.stp` extension in Finder and press **Space**. Drag to orbit and scroll or pinch to zoom. Finder also shows model thumbnails when **Show icon preview** is enabled in View Options. Previews and thumbnails use one neutral gray material for all parts. The interactive preview uses the system Quick Look backdrop in light and dark appearance.
 
+| Quick Look in light mode | Quick Look in dark mode | Finder thumbnail |
+| :---: | :---: | :---: |
+| ![Pivot bracket in a light Quick Look window](assets/quick-look-bracket.png) | ![Drive flange in a dark Quick Look window](assets/quick-look-flange.png) | <img src="assets/pulley-thumbnail.png" alt="Guide pulley thumbnail" width="150"> |
+
 ## Build and install
 
 STEP Preview is distributed as source. The build requires macOS 13 or later, the Apple Command Line Tools, and CMake. The first build downloads the pinned Open Cascade 7.9.3 source, verifies its SHA-256 checksum, and compiles the static libraries for the current Mac. Subsequent builds reuse those files. The installed app previews files offline. Each build automatically signs the app and its extensions locally. These ad-hoc signatures do not expire or require an Apple Developer account.
