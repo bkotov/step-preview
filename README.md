@@ -4,7 +4,7 @@ Select a solid or surface model with a `.step` or `.stp` extension in Finder and
 
 ## Build and install
 
-The build requires macOS 13 or later, the Apple Command Line Tools, and CMake. The first build downloads the pinned Open Cascade 7.9.3 source, verifies its SHA-256 checksum, and compiles the static libraries for the current Mac. Subsequent builds reuse those files. The installed app previews files offline.
+STEP Preview is distributed as source. The build requires macOS 13 or later, the Apple Command Line Tools, and CMake. The first build downloads the pinned Open Cascade 7.9.3 source, verifies its SHA-256 checksum, and compiles the static libraries for the current Mac. Subsequent builds reuse those files. The installed app previews files offline. Each build automatically signs the app and its extensions locally. These ad-hoc signatures do not expire or require an Apple Developer account.
 
 ```sh
 ./scripts/build.sh
@@ -21,4 +21,8 @@ The app declares support for both STEP filename extensions. The build also detec
 
 Both sandboxed extensions contain a native Open Cascade reader. It transfers the STEP units and assembly placements, repairs each face’s boundaries independently, and tessellates the faces in parallel. The simplified triangles are combined into a single SceneKit geometry before display. The interactive preview caches meshes by file content, up to 128 entries or 128 MiB, so reopening an unchanged model skips STEP conversion. The thumbnail provider uses the same scene and lighting, with a transparent background. If a trimmed face collapses during tessellation, the preview can omit it when the combined omitted surface area is at most 0.01% of the square of the visible model’s longest dimension. If this pass cannot produce a preview, the native reader repairs the connected shape with its shared edges and applies the same limit to the resulting mesh.
 
-The native dependency comes from [Open Cascade 7.9.3](https://github.com/Open-Cascade-SAS/OCCT/tree/V7_9_3). Its license and linking exception are bundled in the app. The build signs the app locally for use on the build machine.
+## License
+
+STEP Preview is licensed under the [MIT License](LICENSE).
+
+The build downloads [Open Cascade 7.9.3](https://github.com/Open-Cascade-SAS/OCCT/tree/V7_9_3), which is licensed under the GNU LGPL 2.1 with the Open CASCADE exception. The build includes both upstream license files in the app.
