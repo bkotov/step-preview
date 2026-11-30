@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>StepPreview</string>
+    <key>CFBundleIdentifier</key><string>local.steppreview.app</string>
+    <key>CFBundleName</key><string>STEP Preview</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>11</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
+    <key>UTImportedTypeDeclarations</key><array><dict>
+        <key>UTTypeIdentifier</key><string>org.iso.step</string>
+        <key>UTTypeDescription</key><string>STEP 3D model</string>
+        <key>UTTypeConformsTo</key><array><string>public.3d-content</string><string>public.data</string></array>
+        <key>UTTypeTagSpecification</key><dict>
+            <key>public.filename-extension</key><array><string>step</string><string>stp</string></array>
+            <key>public.mime-type</key><string>model/step</string>
+        </dict>
+    </dict></array>
+</dict></plist>
