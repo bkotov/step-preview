@@ -9,8 +9,40 @@ static SCNNode *ImportFailure(NSString *message, NSError **error) {
     return nil;
 }
 
+// Read from one descriptor so replacing the file after the size check cannot
+// substitute a larger input. Keep the read bounded if an export is still growing.
+static NSData *ReadStepInput(NSURL *file, NSError **error) {
+    static const NSUInteger maxInputBytes = 64 * 1024 * 1024;
+    NSFileHandle *handle = [NSFileHandle fileHandleForReadingFromURL:file error:error];
+    unsigned long long size = 0;
+    if (!handle || ![handle seekToEndReturningOffset:&size error:error]) return nil;
+    if (size > maxInputBytes) {
+        NSString *message = [NSString stringWithFormat:
+            @"This STEP file exceeds the %lu MiB Finder preview limit. Open it in a CAD application.",
+            (unsigned long)(maxInputBytes / (1024 * 1024))];
+        if (error) *error = [NSError errorWithDomain:@"StepPreview" code:3
+            userInfo:@{NSLocalizedDescriptionKey: message}];
+        return nil;
+    }
+    if (![handle seekToOffset:0 error:error]) return nil;
+    NSMutableData *input = [NSMutableData dataWithCapacity:(NSUInteger)size];
+    while (input.length <= size) {
+        NSUInteger length = MIN(1024 * 1024, (NSUInteger)size + 1 - input.length);
+        NSData *chunk = [handle readDataUpToLength:length error:error];
+        if (!chunk) return nil;
+        if (!chunk.length) break;
+        [input appendData:chunk];
+    }
+    if (input.length != size) {
+        if (error) *error = [NSError errorWithDomain:@"StepPreview" code:4 userInfo:@{
+            NSLocalizedDescriptionKey: @"The STEP file changed while reading. Reopen it after the export finishes."}];
+        return nil;
+    }
+    return input;
+}
+
 SCNNode *LoadStepModel(NSURL *file, NSURL *cacheDirectory, NSError **error) {
-    NSData *input = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:error];
+    NSData *input = ReadStepInput(file, error);
     if (!input) return nil;
     if (!input.length) return ImportFailure(@"This file is empty.", error);
     NSURL *cacheFile = MeshCacheFile(cacheDirectory, input);

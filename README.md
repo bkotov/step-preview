@@ -23,6 +23,8 @@ The app declares support for both STEP filename extensions. The build also detec
 
 ## Preview performance
 
+Finder previews and thumbnails accept STEP files up to 64 MiB. Open Cascade loads a model’s entities into memory before it can simplify its geometry. Both extensions check the file size before importing it. Open larger assemblies directly in a CAD application.
+
 On an Apple Silicon Mac running macOS 15.8.3, three uncached STEP files showed their first shaded frame in **0.42–0.89 seconds**. In a separate test, Quick Look switched through six uncached files at 125 ms intervals. The final selection appeared in **1.16–1.73 seconds** across three runs. File complexity and hardware affect these timings.
 
 - **First open.** The native Open Cascade reader preserves units and assembly placements, repairs faces in parallel, and builds a simplified triangle mesh for SceneKit. If a face needs edges from its neighbours, the reader retries with the connected shape. A preview can omit tiny faces when their combined area is at most 0.01% of the square of the model’s longest visible dimension.

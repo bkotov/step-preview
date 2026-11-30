@@ -10,13 +10,14 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <STEPControl_Reader.hxx>
+#include <Standard_ArrayStreamBuffer.hxx>
 #include <ShapeFix_Shape.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <algorithm>
 #include <array>
 #include <stdexcept>
-#include <sstream>
+#include <istream>
 #include <vector>
 
 namespace {
@@ -182,7 +183,10 @@ static SCNGeometry *ImportError(NSError **error, MeshStatus issue, const MeshRep
 SCNGeometry *StepPreviewReadNativeGeometry(NSData *source, NSError **error) {
     MeshReport report{};
     try {
-        std::istringstream stream(std::string(static_cast<const char *>(source.bytes), source.length));
+        // The stream borrows the NSData bytes until the reader finishes.
+        __attribute__((objc_precise_lifetime)) NSData *sourceData = source;
+        Standard_ArrayStreamBuffer buffer(static_cast<const char *>(sourceData.bytes), sourceData.length);
+        std::istream stream(&buffer);
         STEPControl_Reader reader;
         if (reader.ReadStream("model.step", stream) != IFSelect_RetDone) return ImportError(error, MeshStatus::ReadFailed, report);
         // Transfer assembly instances and units normally. Solid sewing and
