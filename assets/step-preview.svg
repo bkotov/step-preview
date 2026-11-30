@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>STEP Preview</title>
+  <defs>
+    <linearGradient id="ivory" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#f4e9d5"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="1" y2="1">
+      <stop stop-color="#125b79"/>
+      <stop offset="1" stop-color="#064760"/>
+    </linearGradient>
+    <path id="tile" d="M 512,98 H 691 Q 924,98 924,331 V 693 Q 924,926 691,926 H 333 Q 100,926 100,693 V 331 Q 100,98 333,98 Z"/>
+  </defs>
+  <use href="#tile" fill="#313532" opacity=".09" transform="translate(0 7)"/>
+  <use href="#tile" fill="url(#ivory)" stroke="#d8cebd" stroke-width="2"/>
+  <g fill="none" stroke="url(#blue)">
+    <path d="M646 646 L794 794" stroke-width="88" stroke-linecap="round"/>
+    <circle cx="469" cy="469" r="240" stroke-width="57"/>
+  </g>
+  <g stroke="#fbf4e5" stroke-width="9" stroke-linejoin="round">
+    <path fill="#176785" d="M469 329 L598 402 L469 474 L340 402 Z"/>
+    <path fill="#0b516d" d="M340 402 L469 474 V615 L340 541 Z"/>
+    <path fill="#176380" d="M598 402 V541 L469 615 V474 Z"/>
+  </g>
+</svg>

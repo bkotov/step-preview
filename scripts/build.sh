@@ -39,6 +39,7 @@ xcrun clang++ "${flags[@]}" -std=c++17 -fapplication-extension -c \
     src/NativeMesh.mm -o build/native/NativeMesh.o
 native_libs=("$occt"/mac64/clang/lib/lib*.a)
 mkdir -p "$app/Resources/Licenses/OpenCascade"
+cp Packaging/StepPreview.icns "$app/Resources/"
 cp build/native/OCCT-7_9_3/{LICENSE_LGPL_21.txt,OCCT_LGPL_EXCEPTION.txt} "$app/Resources/Licenses/OpenCascade/"
 
 build_extension StepQuickLook src/PreviewController.m Packaging/Extension.plist -framework QuickLookUI

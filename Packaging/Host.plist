@@ -3,11 +3,12 @@
 <plist version="1.0"><dict>
     <key>CFBundleExecutable</key><string>StepPreview</string>
     <key>CFBundleIdentifier</key><string>local.steppreview.app</string>
+    <key>CFBundleIconFile</key><string>StepPreview.icns</string>
     <key>CFBundleName</key><string>STEP Preview</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>12</string>
+    <key>CFBundleVersion</key><string>13</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>UTImportedTypeDeclarations</key><array><dict>
