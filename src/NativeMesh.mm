@@ -1,6 +1,7 @@
 // Native preview reader. Keep each face's CAD topology private while repairing
 // its trimming curves, so adjacent faces can be meshed on different cores.
-#import <SceneKit/SceneKit.h>
+#import "NativeMesh.h"
+#import <os/log.h>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepGProp.hxx>
@@ -14,17 +15,34 @@
 #include <TopoDS.hxx>
 #include <algorithm>
 #include <array>
-#include <limits>
+#include <stdexcept>
 #include <sstream>
 #include <vector>
 
 namespace {
 using Float3 = std::array<float, 3>;
+enum class MeshStatus {
+    Ready, RepairFailed, ExcessiveOmission, Empty, InvalidBounds, TooLarge,
+    ReadFailed, TransferFailed, NoFaces, NativeFailure
+};
+struct MeshReport {
+    MeshStatus status = MeshStatus::Ready;
+    size_t sourceFaces = 0;
+    size_t omittedFaces = 0;
+    double omittedArea = 0;
+
+    bool needsConnectedRepair() const {
+        return status == MeshStatus::RepairFailed || status == MeshStatus::ExcessiveOmission;
+    }
+};
+
 struct FaceMesh {
     std::vector<gp_Pnt> points;
     std::vector<Float3> normals;
     std::vector<uint32_t> indices;
+    size_t omittedFaces = 0;
     double omittedArea = 0;
+    MeshStatus status = MeshStatus::Ready;
 };
 
 bool AppendTriangles(const TopoDS_Face &face, FaceMesh &mesh) {
@@ -35,7 +53,7 @@ bool AppendTriangles(const TopoDS_Face &face, FaceMesh &mesh) {
     const gp_Trsf &transform = location.Transformation();
     const bool reversed = face.Orientation() == TopAbs_REVERSED;
     size_t base = mesh.points.size();
-    if (base + triangles->NbNodes() > UINT32_MAX) return false;
+    if (base + triangles->NbNodes() > UINT32_MAX) throw std::length_error("mesh index limit");
     for (int i = 1; i <= triangles->NbNodes(); ++i) {
         mesh.points.push_back(triangles->Node(i).Transformed(transform));
         gp_Dir normal = triangles->Normal(i).Transformed(transform);
@@ -67,6 +85,7 @@ bool RepairAndMesh(const TopoDS_Shape &shape, double deflection, bool parallel, 
         if (BRep_Tool::Surface(part).IsNull()) return false;
         GProp_GProps properties;
         BRepGProp::SurfaceProperties(part, properties);
+        ++mesh.omittedFaces;
         mesh.omittedArea += std::abs(properties.Mass());
     }
     return foundFace;
@@ -85,24 +104,38 @@ SCNGeometrySource *GeometrySource(const std::vector<Float3> &vectors, SCNGeometr
         floatComponents:YES componentsPerVector:3 bytesPerComponent:sizeof(float) dataOffset:0 dataStride:sizeof(Float3)];
 }
 
-SCNGeometry *Geometry(const std::vector<FaceMesh> &faces) {
+SCNGeometry *Geometry(const std::vector<FaceMesh> &faces, MeshReport &report) {
     Bnd_Box bounds;
     size_t count = 0, indexCount = 0;
-    double omittedArea = 0;
     for (const auto &face : faces) {
         count += face.points.size();
         indexCount += face.indices.size();
-        omittedArea += face.omittedArea;
+        report.omittedArea += face.omittedArea;
+        report.omittedFaces += face.omittedFaces;
+        if (face.status == MeshStatus::TooLarge) report.status = MeshStatus::TooLarge;
+        else if (face.status == MeshStatus::RepairFailed && report.status == MeshStatus::Ready)
+            report.status = MeshStatus::RepairFailed;
         for (const auto &p : face.points) bounds.Add(p);
     }
-    if (count == 0 || count > UINT32_MAX || !indexCount) return nil;
+    if (count > UINT32_MAX) report.status = MeshStatus::TooLarge;
+    if (report.status != MeshStatus::Ready) return nil;
+    if (!count || !indexCount) {
+        report.status = report.omittedFaces ? MeshStatus::ExcessiveOmission : MeshStatus::Empty;
+        return nil;
+    }
     const gp_XYZ low = bounds.CornerMin().XYZ(), high = bounds.CornerMax().XYZ();
     const gp_XYZ center = (low + high) * 0.5, span = high - low;
     const double extent = std::max({span.X(), span.Y(), span.Z()});
-    if (!std::isfinite(extent) || extent <= 0) return nil;
+    if (!std::isfinite(extent) || extent <= 0) {
+        report.status = MeshStatus::InvalidBounds;
+        return nil;
+    }
     // A trimmed sliver can collapse during preview tessellation. Bound the
     // combined missing area to 0.01% of a square spanning the visible model.
-    if (!std::isfinite(omittedArea) || omittedArea > 0.0001 * extent * extent) return nil;
+    if (!std::isfinite(report.omittedArea) || report.omittedArea > 0.0001 * extent * extent) {
+        report.status = MeshStatus::ExcessiveOmission;
+        return nil;
+    }
 
     std::vector<Float3> positions, normals;
     std::vector<uint32_t> indices;
@@ -126,25 +159,47 @@ SCNGeometry *Geometry(const std::vector<FaceMesh> &faces) {
 }
 }
 
-extern "C" SCNGeometry *StepPreviewReadNativeGeometry(NSData *source) {
+static SCNGeometry *ImportError(NSError **error, MeshStatus issue, const MeshReport &report) {
+    if (!error) return nil;
+    NSString *message;
+    switch (issue) {
+        case MeshStatus::ReadFailed: message = @"The STEP data could not be read."; break;
+        case MeshStatus::TransferFailed: message = @"The STEP model could not be transferred."; break;
+        case MeshStatus::NoFaces: message = @"The model contains no surface faces."; break;
+        case MeshStatus::RepairFailed: message = @"The surface boundaries could not be repaired."; break;
+        case MeshStatus::ExcessiveOmission: message = @"Too much surface area is missing from the preview mesh."; break;
+        case MeshStatus::InvalidBounds: message = @"The model has invalid dimensions."; break;
+        case MeshStatus::TooLarge: message = @"The mesh exceeds the preview size limit."; break;
+        case MeshStatus::Empty: message = @"The model produced no displayable triangles."; break;
+        default: message = @"The STEP reader could not finish processing the geometry."; break;
+    }
+    *error = [NSError errorWithDomain:@"StepPreview.Import" code:static_cast<NSInteger>(issue)
+        userInfo:@{NSLocalizedDescriptionKey: message, @"sourceFaces": @(report.sourceFaces),
+                   @"omittedFaces": @(report.omittedFaces), @"omittedArea": @(report.omittedArea)}];
+    return nil;
+}
+
+SCNGeometry *StepPreviewReadNativeGeometry(NSData *source, NSError **error) {
+    MeshReport report{};
     try {
         std::istringstream stream(std::string(static_cast<const char *>(source.bytes), source.length));
         STEPControl_Reader reader;
-        if (reader.ReadStream("model.step", stream) != IFSelect_RetDone) return nil;
+        if (reader.ReadStream("model.step", stream) != IFSelect_RetDone) return ImportError(error, MeshStatus::ReadFailed, report);
         // Transfer assembly instances and units normally. Solid sewing and
         // sequential solid healing are unnecessary for a display-only mesh.
         reader.SetShapeProcessFlags(ShapeProcess::OperationsFlags{});
-        if (!reader.TransferRoots()) return nil;
+        if (!reader.TransferRoots()) return ImportError(error, MeshStatus::TransferFailed, report);
         const auto shape = reader.OneShape();
         std::vector<TopoDS_Face> faces;
         for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) faces.push_back(TopoDS::Face(f.Current()));
-        if (faces.empty()) return nil;
+        report.sourceFaces = faces.size();
+        if (faces.empty()) return ImportError(error, MeshStatus::NoFaces, report);
         Bnd_Box bounds;
         BRepBndLib::Add(shape, bounds);
         // An untrimmed support surface can be infinite until face repair.
         // Its finite model bounds still give a useful tessellation tolerance.
         bounds = bounds.FinitePart();
-        if (bounds.IsVoid()) return nil;
+        if (bounds.IsVoid()) return ImportError(error, MeshStatus::InvalidBounds, report);
         const auto span = bounds.CornerMax().XYZ() - bounds.CornerMin().XYZ();
         const double deflection = std::max(Precision::Confusion(), 0.006 * std::max({span.X(), span.Y(), span.Z()}));
         std::vector<FaceMesh> meshes(faces.size());
@@ -153,22 +208,40 @@ extern "C" SCNGeometry *StepPreviewReadNativeGeometry(NSData *source) {
         dispatch_apply(faces.size(), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
             try {
                 if (TessellateFace(input[i], deflection, output[i])) return;
+            } catch (const std::length_error &) {
+                output[i].status = MeshStatus::TooLarge;
+                return;
+            } catch (const std::bad_alloc &) {
+                output[i].status = MeshStatus::TooLarge;
+                return;
             } catch (const Standard_Failure &) {
                 // Report a failed import if a face cannot be repaired independently.
             } catch (const std::exception &) {
                 // No C++ exception may propagate past the dispatch worker.
             }
-            output[i].omittedArea = std::numeric_limits<double>::infinity();
+            output[i].status = MeshStatus::RepairFailed;
         });
-        if (SCNGeometry *geometry = Geometry(meshes)) return geometry;
-        // Some trimming wires require the shared edges of their enclosing shell.
-        meshes.clear();
-        meshes.emplace_back();
-        if (!RepairAndMesh(shape, deflection, true, meshes.front())) return nil;
-        return Geometry(meshes);
+        SCNGeometry *geometry = Geometry(meshes, report);
+        if (!geometry && report.needsConnectedRepair()) {
+            // Some trimming wires need shared edges from their enclosing shell.
+            os_log_debug(OS_LOG_DEFAULT, "STEP connected repair: %zu source faces, %zu omitted, area %g",
+                report.sourceFaces, report.omittedFaces, report.omittedArea);
+            meshes.clear();
+            meshes.emplace_back();
+            report = MeshReport{};
+            report.sourceFaces = faces.size();
+            if (!RepairAndMesh(shape, deflection, true, meshes.front()))
+                meshes.front().status = MeshStatus::RepairFailed;
+            geometry = Geometry(meshes, report);
+        }
+        return geometry ?: ImportError(error, report.status, report);
+    } catch (const std::bad_alloc &) {
+        return ImportError(error, MeshStatus::TooLarge, report);
+    } catch (const std::length_error &) {
+        return ImportError(error, MeshStatus::TooLarge, report);
     } catch (const Standard_Failure &) {
-        return nil;
+        return ImportError(error, MeshStatus::NativeFailure, report);
     } catch (const std::exception &) {
-        return nil;
+        return ImportError(error, MeshStatus::NativeFailure, report);
     }
 }

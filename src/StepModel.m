@@ -1,7 +1,7 @@
 #import "StepModel.h"
 #import "MeshCache.h"
 
-extern SCNGeometry *StepPreviewReadNativeGeometry(NSData *source);
+#import "NativeMesh.h"
 
 static SCNNode *ImportFailure(NSString *message, NSError **error) {
     if (error) *error = [NSError errorWithDomain:@"StepPreview" code:1
@@ -16,8 +16,8 @@ SCNNode *LoadStepModel(NSURL *file, NSURL *cacheDirectory, NSError **error) {
     NSURL *cacheFile = MeshCacheFile(cacheDirectory, input);
     SCNNode *cached = ReadMeshCache(cacheFile);
     if (cached) return cached;
-    SCNGeometry *geometry = StepPreviewReadNativeGeometry(input);
-    if (!geometry) return ImportFailure(@"The native STEP reader could not create a surface mesh for this file.", error);
+    SCNGeometry *geometry = StepPreviewReadNativeGeometry(input, error);
+    if (!geometry) return nil;
     SCNNode *model = [SCNNode node];
     SCNMaterial *material = [SCNMaterial material];
     material.diffuse.contents = [NSColor colorWithSRGBRed:0.68 green:0.68 blue:0.68 alpha:1];
